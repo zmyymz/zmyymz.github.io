@@ -117,3 +117,15 @@ GitHub Pages 不能运行后端服务。需要账号、联机服务或数据库�
 更新流程：先在 `/Users/zhangmeiyue.zmy/Documents/workspace/rustline` 运行 `npm run build`，再在博客运行 `python3 tools/sync-rustline.py /Users/zhangmeiyue.zmy/Documents/workspace/rustline`。不复制 node_modules、开发源码或历史截图，不自动提交部署。
 
 首次启用点赞需在 Supabase SQL Editor 执行 `supabase/add-rustline.sql`；未注册时按钮保持不可用。原有游戏不受影响。
+
+## 滑到底！无用物品锦标赛
+
+入口 `games/slide-off/index.html`，封面 `images/games/slide-off.svg`。单人对战 AI 或同一设备双人轮流选牌；无后端依赖，音乐由 WebAudio 合成。只复制 index.html、styles.css 和 src 下八个运行脚本，源项目保持原样。统计在页面加载后异步接入。
+
+后续更新在博客仓库运行：
+
+```sh
+python3 tools/sync-slide-off.py /Users/zhangmeiyue.zmy/Documents/workspace/slide-off
+```
+
+本地检查 `/games/slide-off/` 后再按需发布；脚本不会提交或部署。首次启用点赞需在 Supabase SQL Editor 执行 `supabase/add-slide-off.sql`。

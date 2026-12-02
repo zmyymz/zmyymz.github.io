@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFF7EA" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>滑到底！无用物品锦标赛</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23FFF7EA'/%3E%3Ccircle cx='26' cy='34' r='13' fill='%23FFC93C' stroke='%232B2E45' stroke-width='3'/%3E%3Cpath d='M40 44h14' stroke='%23FF4D5E' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <!-- 改了 assets 就把下面的版本号一起改，免得浏览器继续用旧缓存 -->
+    <!-- 改了 assets 就把下面的版本号一起改，免得浏览器继续用旧缓存 -->
+    <link rel="stylesheet" href="styles.css?v=27" />
+  </head>
+  <body>
+    <div id="app">
+      <section id="screenMenu" class="screen menu">
+        <div class="bunting" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="menu-inner">
+          <div class="menu-head">
+            <div class="kicker">
+              <span class="kicker-dot"></span>
+              盲选 · 伪物理 · 心理战 · 第 1 赛季
+            </div>
+
+            <h1 class="title">
+              <span class="title-main">滑到底！</span>
+              <span class="title-sub">无用物品锦标赛</span>
+            </h1>
+          </div>
+
+          <div class="menu-actions">
+            <div class="setup">
+              <div class="setup-block">
+                <div class="setup-label">对战方式</div>
+                <div class="seg" id="modeSeg">
+                  <button class="seg-item is-on" data-mode="solo" type="button">单人挑战</button>
+                  <button class="seg-item" data-mode="duo" type="button">双人同屏</button>
+                </div>
+              </div>
+              <div class="setup-block" id="diffBlock">
+                <div class="setup-label">对手水平</div>
+                <div class="seg" id="diffSeg">
+                  <button class="seg-item" data-diff="easy" type="button">轻松</button>
+                  <button class="seg-item is-on" data-diff="normal" type="button">标准</button>
+                  <button class="seg-item" data-diff="hard" type="button">硬核</button>
+                </div>
+              </div>
+              <div class="setup-block">
+                <div class="setup-label">背景音乐</div>
+                <div class="seg" id="musicSeg">
+                  <button class="seg-item is-on" data-music="on" type="button">开</button>
+                  <button class="seg-item" data-music="off" type="button">关</button>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn-start" id="startBtn" type="button">
+              <span class="btn-start-label">开始比赛</span>
+              <span class="btn-start-meta">先到 5 分</span>
+            </button>
+          </div>
+
+          <div class="rules">
+            <div class="rule"><b>01</b><span>双方库存完全相同，但看不到对方选了什么。</span></div>
+            <div class="rule"><b>02</b><span>同时揭晓，一起放手，滑得更远的一方得 1 分。</span></div>
+            <div class="rule"><b>03</b><span>平局重滑一次，再平这轮谁都不加分。</span></div>
+          </div>
+
+          <div class="roster">
+            <div class="roster-label">本季参赛物品</div>
+            <div class="roster-list" id="rosterList"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="screenMatch" class="screen match" hidden>
+        <header class="hud">
+          <div class="side side-red">
+            <div class="side-line">
+              <span class="side-tag">红方</span>
+              <span class="side-name" id="nameRed">你</span>
+              <span class="side-score" id="scoreRed">0</span>
+            </div>
+            <div class="side-slots" id="slotsRed"></div>
+          </div>
+
+          <div class="hub">
+            <div class="hub-round" id="roundLabel">第 1 轮</div>
+            <div class="hub-goal">先到 5 分</div>
+          </div>
+
+          <div class="side side-blue">
+            <div class="side-line">
+              <span class="side-score" id="scoreBlue">0</span>
+              <span class="side-name" id="nameBlue">蓝方</span>
+              <span class="side-tag">蓝方</span>
+            </div>
+            <div class="side-slots" id="slotsBlue"></div>
+          </div>
+        </header>
+
+        <div class="stage">
+          <canvas id="track"></canvas>
+          <div class="stage-overlay" id="stageOverlay"></div>
+          <div class="stage-cond" id="stageCond" hidden></div>
+          <div class="stage-corner">
+            <button class="ghost-btn" id="soundBtn" type="button" aria-label="声音">声音 开</button>
+            <button class="ghost-btn" id="quitBtn" type="button">退出</button>
+          </div>
+        </div>
+
+        <footer class="dock">
+          <div class="dock-top">
+            <div class="dock-status">
+              <div class="status-main" id="statusMain">选一件东西，扔进滑道</div>
+              <div class="status-sub" id="statusSub">12 秒内锁定 · 双方同时揭晓</div>
+            </div>
+            <div class="timer" id="timerWrap">
+              <div class="timer-num" id="timerNum">12</div>
+              <div class="timer-bar"><i id="timerFill"></i></div>
+            </div>
+            <button class="btn-lock" id="lockBtn" type="button" disabled>
+              <span>锁定</span>
+            </button>
+          </div>
+          <div class="hand" id="hand"></div>
+        </footer>
+      </section>
+
+      <div class="sheet" id="sheet" hidden></div>
+    </div>
+
+    <script src="src/rng.js?v=27"></script>
+    <script src="src/data.js?v=27"></script>
+    <script src="src/physics.js?v=27"></script>
+    <script src="src/ai.js?v=27"></script>
+    <script src="src/audio.js?v=27"></script>
+    <script src="src/render.js?v=27"></script>
+    <script src="src/ui.js?v=27"></script>
+    <script src="src/game.js?v=27"></script>
+  <!-- game-analytics -->
+<script>
+(function () {
+  function startAnalytics() {
+    setTimeout(function () {
+      var config = document.createElement('script');
+      config.src = '/js/analytics/config.js';
+      config.async = true;
+      config.onload = function () {
+        var tracker = document.createElement('script');
+        tracker.src = '/js/analytics/tracker.js';
+        tracker.async = true;
+        document.head.appendChild(tracker);
+      };
+      document.head.appendChild(config);
+    }, 0);
+  }
+  if (document.readyState === 'complete') startAnalytics();
+  else window.addEventListener('load', startAnalytics, { once: true });
+}());
+</script>
+</body>
+</html>
