@@ -45,7 +45,8 @@ const CONFIG = {
     monkey:{radius:20,speed:105,hp:2,mass:0.9,eat:7,score:120},
     rabbitElite:{radius:20,speed:92,hp:2,mass:0.9,eat:9,score:220,base:'rabbit',elite:true},
     boarElite:{radius:30,speed:54,hp:5,mass:2,eat:18,score:360,base:'boar',elite:true},
-    boarKing:{radius:50,speed:34,hp:16,mass:5,eat:24,score:900,base:'boar',boss:true}
+    boarKing:{radius:50,speed:34,hp:16,mass:5,eat:24,score:900,base:'boar',boss:true,bossName:'猪王'},
+    elephantKing:{radius:72,speed:30,hp:28,mass:7,eat:26,score:1600,base:'elephant',boss:true,bossName:'象王'}
   },
   growth:[
     {base:18,full:36,limit:1},{base:22,full:44,limit:1},
@@ -91,12 +92,12 @@ const CONFIG = {
       {types:['elephant','rabbit','monkey','boarElite','rabbit','boar'],interval:2.2},
       {types:['boarElite','rabbitElite','boar','monkey','rabbit','rabbitElite','boar'],interval:1.9},
       {types:['rabbit','elephant','monkey','boarElite','rabbitElite','boar','rabbit'],interval:2}]},
-    {name:'丰收保卫战',hint:'双象接力，精英与小偷持续来袭',maxActive:7,waves:[
+    {name:'丰收保卫战',hint:'象王压阵，守住最后一季收成',maxActive:7,waves:[
       {types:['rabbitElite','boar','monkey','rabbit','boarElite','rabbit'],interval:2},
       {types:['boarElite','rabbitElite','boar','monkey','rabbit','rabbitElite'],interval:1.9},
       {types:['elephant','rabbit','monkey','boarElite','rabbitElite','boar','rabbit'],interval:2.2},
       {types:['rabbitElite','boarElite','monkey','rabbit','boar','monkey','rabbit'],interval:1.8},
-      {types:['elephant','boarElite','rabbitElite','monkey','boar','rabbit','monkey','rabbit'],interval:2}]}
+      {types:['elephantKing','elephant','rabbitElite','monkey','boarElite','rabbit'],interval:2.2}]}
   ],
   save:{key:'hand-guardian-campaign-v2',version:2},
   waveIntro:1.5,waveClear:2.5,tutorialTime:12,comboWindow:1.2,maxMultiplier:5,
@@ -136,6 +137,29 @@ const CROP_UPGRADES=[
     {key:'wheatCombo',name:'麦浪',desc:'连击窗口 +0.15 秒',max:2}
   ]
 ];
+const CROP_EVOLUTIONS=[
+  [
+    {key:'evoWall',name:'铁壁白菜',desc:'每关首次受伤后 1.5 秒内减伤 50%'},
+    {key:'evoVenom',name:'毒叶白菜',desc:'噎住时间 +1 秒'}
+  ],
+  [
+    {key:'evoRootNet',name:'根网',desc:'满蓄力定身扩散到附近 1 只'},
+    {key:'evoFastSprout',name:'速芽',desc:'蓄满时间 −15%'}
+  ],
+  [
+    {key:'evoFortune',name:'丰穗',desc:'得分 +25%'},
+    {key:'evoWave',name:'麦浪',desc:'连击窗口 +0.2 秒'}
+  ]
+];
+const evolutionDef=(type,key)=>(CROP_EVOLUTIONS[type]||[]).find(e=>e.key===key)||null;
+const validEvolution=(type,key)=>key==null||!!evolutionDef(type,key);
+const LEVEL_MODS=[
+  {key:'wind',name:'风天',desc:'击退 +20% · 兔子更快'},
+  {key:'bounty',name:'丰年',desc:'丰收 +20% · 水壶更少'},
+  {key:'dew',name:'露水',desc:'水壶恢复 +4 · 掉落更勤'}
+];
+const pickMod=index=>index===0?null:LEVEL_MODS[Math.floor(Math.random()*LEVEL_MODS.length)].key;
+const validMod=key=>key==null||LEVEL_MODS.some(m=>m.key===key);
 const cropUpgradeFor=(type,key)=>(CROP_UPGRADES[type]||[]).find(u=>u.key===key)||null;
 const freshCropUp=()=>({});
 const copyCropUp=o=>({...o});
@@ -221,7 +245,7 @@ const validBuild=b=>b&&Number.isInteger(b.growth)&&b.growth>=0&&b.growth<CONFIG.
 const RUN_KEY='dong-wo-nongtian-expedition-v1';
 class RunStore{
   constructor(){this.available=true;this.data=this.load()}
-  empty(){return {version:1,active:false,level:0,hp:CONFIG.farm.maxHP,score:0,crop:0,cropUp:freshCropUp(),build:freshBuild()}}
+  empty(){return {version:1,active:false,level:0,hp:CONFIG.farm.maxHP,score:0,crop:0,cropUp:freshCropUp(),evolution:null,mod:null,routes:freshRoutes(),build:freshBuild()}}
   load(){
     try{
       const raw=window.localStorage.getItem(RUN_KEY);if(!raw)return this.empty();
@@ -230,6 +254,7 @@ class RunStore{
       d.cropUp=validCropUp(d.cropUp)?d.cropUp:freshCropUp();
       const routes={...freshRoutes(),...d.routes};
       d.routes=validRoutes(routes)&&!(routes.fist&&routes.gust)?routes:freshRoutes();
+      d.evolution=d.evolution||null;if(d.evolution!==null&&!validEvolution(d.crop,d.evolution))throw new Error('invalid evolution');d.mod=d.mod||null;if(!validMod(d.mod))throw new Error('invalid mod');
       return d;
     }catch(e){this.available=false;return this.empty()}
   }
@@ -290,7 +315,7 @@ class PickupSystem{
   maybeDrop(a){
     if(this.cooldown>0)return;this.misses++;
     const cfg=CONFIG.pickups,low=game.hp/game.maxHP<cfg.lowHP;
-    const chance=low?cfg.lowDropChance:cfg.dropChance;
+    const chance=(low?cfg.lowDropChance:cfg.dropChance)*(game.mod==='bounty'?.75:game.mod==='dew'?1.25:1);
     if(this.misses<cfg.pityKills&&Math.random()>chance)return;
     const pool=game.levelIndex===0?['water']:game.levelIndex===1?['water','ice']:['water','ice','chili'];
     const type=low&&Math.random()<.55?'water':pool[Math.floor(Math.random()*pool.length)];
@@ -299,7 +324,7 @@ class PickupSystem{
   collect(p){
     if(p.remove)return;p.remove=true;
     if(p.type==='seed')game.collectSeed();
-    else if(p.type==='water'){const healed=Math.min(CONFIG.pickups.heal,game.maxHP-game.hp);game.hp+=healed;game.fx.text(healed?`生命 +${Math.round(healed)}`:'田地生命已满',p.x,p.y-45,C.green,21)}
+    else if(p.type==='water'){const healed=Math.min(CONFIG.pickups.heal+(game.mod==='dew'?4:0),game.maxHP-game.hp);game.hp+=healed;game.fx.text(healed?`生命 +${Math.round(healed)}`:'田地生命已满',p.x,p.y-45,C.green,21)}
     else if(p.type==='ice'){game.buffs.ice=CONFIG.pickups.iceTime;game.fx.text('全场减速 4 秒',p.x,p.y-45,'#407b94',21)}
     else if(p.type==='chili'){game.buffs.chili=CONFIG.pickups.chiliTime;game.fx.text('伤害 +30% · 8 秒',p.x,p.y-45,'#ad513d',21)}
     game.fx.burst(p.x,p.y,8);audio.tone(560,840,.14,'sine',.45);
@@ -330,15 +355,15 @@ class Animal{
     if(this.type==='monkey'&&(this.carrying||this.stealing))this.dropCrop();
     this.hp=Math.max(0,this.hp-damage);this.state=this.hp<=0?'DEAD':'STUNNED';this.struck=true;
     this.stun=quickPush?.15:power>=.8?game.stunDuration:.08;this.flash=.15;
-    if(this.hp>0&&game.cropType===1&&power>=1&&!quickPush){this.rootTime=this.boss?game.rootDuration*.5:game.rootDuration;game.fx.text('定身！',clamp(this.x,100,1180),this.y-this.z-96,'#a77c2f',20)}
+    if(this.hp>0&&game.cropType===1&&power>=1&&!quickPush){this.rootTime=this.boss?game.rootDuration*.5:game.rootDuration;game.fx.text('定身！',clamp(this.x,100,1180),this.y-this.z-96,'#a77c2f',20);if(game.evolution==='evoRootNet')game.rootNearby(this)}
     const push=quickPush?420:power<.8?lerp(45,110,clamp((power-.3)/.5,0,1)):lerp(160,CONFIG.hand.knockback+CONFIG.hand.extraKnockback,(power-.8)/.2);
-    const force=push/this.cfg.mass;
+    const force=push*(game.mod==='wind'?1.2:1)/this.cfg.mass;
     this.vx=dx*force;this.vy=dy*force*.6;
     if(power>=1&&!quickPush){this.vz=(CONFIG.hand.lift+CONFIG.hand.extraLift)/Math.sqrt(this.cfg.mass);this.z=Math.max(2,this.z);this.spin=(dx>=0?1:-1)*(this.type==='elephant'?1.5:7)}
     else{this.vz=0;this.spin=0;this.z=0;this.rotation=0}
     game.onHit(this,power);
   }
-  knockout(){if(this.scored)return;this.scored=true;if(this.type==='monkey')this.dropCrop();this.remove=true;game.pickups.maybeDrop(this);const points=this.cfg.score+CONFIG.scoring.knockout+(this.type==='elephant'?CONFIG.scoring.elephantBonus:0);game.addScore(points,clamp(this.x,80,1200),clamp(this.y-this.z,150,620));if(this.type==='elephant')game.fx.text('大象退场！',clamp(this.x,150,1130),this.y-this.z-50,C.green,27);if(this.boss){game.fx.text('猪王退场！',clamp(this.x,150,1130),this.y-this.z-60,C.gold,32);game.shakeTime=CONFIG.fx.shakeDuration;game.shakeMag=CONFIG.fx.shakeMax}}
+  knockout(){if(this.scored)return;this.scored=true;if(this.type==='monkey')this.dropCrop();this.remove=true;game.pickups.maybeDrop(this);const points=this.cfg.score+CONFIG.scoring.knockout+(this.type==='elephant'?CONFIG.scoring.elephantBonus:0);game.addScore(points,clamp(this.x,80,1200),clamp(this.y-this.z,150,620));if(this.type==='elephant')game.fx.text('大象退场！',clamp(this.x,150,1130),this.y-this.z-50,C.green,27);if(this.boss){game.fx.text(`${this.cfg.bossName||'猪王'}退场！`,clamp(this.x,150,1130),this.y-this.z-60,C.gold,32);game.shakeTime=CONFIG.fx.shakeDuration;game.shakeMag=CONFIG.fx.shakeMax}}
   update(dt){
     this.age+=dt;this.flash=Math.max(0,this.flash-dt);this.eating=false;
     if(this.state==='RETURNING'){this.returnDelay-=dt;if(this.returnDelay<=0)this.state='WALKING';return}
@@ -352,7 +377,7 @@ class Animal{
     if(this.state==='WALKING'){
       this.rootTime=Math.max(0,this.rootTime-dt);
       if(this.rootTime>0)return;
-      const speed=(this.type==='rabbit'&&game.levelIndex===0?80:this.cfg.speed)*(game.buffs.ice>0?CONFIG.pickups.iceSpeed:1)*(game.cropType===2?1.15:1)*(this.chokeTime>0?.6:1);
+      const speed=(this.type==='rabbit'&&game.levelIndex===0?80:this.cfg.speed)*(game.buffs.ice>0?CONFIG.pickups.iceSpeed:1)*(game.cropType===2?1.15:1)*(this.chokeTime>0?.6:1)*(game.mod==='wind'&&this.base==='rabbit'?1.1:1);
       if(this.type==='monkey'&&this.stealing){
         this.stealTime-=dt;
         if(this.stealTime<=0){
@@ -504,7 +529,7 @@ class Animal{
     if(!elephantSheet.complete||!elephantSheet.naturalWidth)return;
     const pose=this.elephantPose();
     const idx={idle:0,walk1:1,walk2:2,walk3:3,eat:4,scared:5,hit:6,ko:7}[pose]||0;
-    const D=240,ax=160*(D/320),ay=300*(D/320);
+    const scale=this.boss?1.28:1,D=240*scale,ax=160*(D/320),ay=300*(D/320);
     ctx.save();
     if(pose==='eat')ctx.translate(0,Math.sin(this.age*10)*.6);
     if(pose==='ko'&&this.rotation)ctx.rotate(-this.rotation);
@@ -747,15 +772,15 @@ class Scene{
     }
   }
   drawDestroyed(c){
-    const heavy=c.destroyedBy==='boar'||c.destroyedBy==='boarElite'||c.destroyedBy==='boarKing'||c.destroyedBy==='elephant';
+    const heavy=c.destroyedBy==='boar'||c.destroyedBy==='boarElite'||c.destroyedBy==='boarKing'||c.destroyedBy==='elephant'||c.destroyedBy==='elephantKing';
     ctx.save();ctx.translate(c.x,c.y+8);ctx.lineCap='round';
     if(heavy){
-      ctx.globalAlpha=.62;ellipse(0,8,c.destroyedBy==='elephant'?30:23,c.destroyedBy==='elephant'?11:8,'#8b7248');
+      ctx.globalAlpha=.62;ellipse(0,8,c.destroyedBy==='elephant'||c.destroyedBy==='elephantKing'?30:23,c.destroyedBy==='elephant'||c.destroyedBy==='elephantKing'?11:8,'#8b7248');
       ctx.globalAlpha=.55;ctx.strokeStyle='#5f7f46';ctx.lineWidth=4;
       ctx.beginPath();ctx.moveTo(-15,6);ctx.quadraticCurveTo(-5,0,3,10);ctx.stroke();
       ctx.beginPath();ctx.moveTo(6,10);ctx.quadraticCurveTo(14,3,21,8);ctx.stroke();
       ctx.globalAlpha=.55;ellipse(-8,0,4,3,'#6c5638');ellipse(8,4,4,3,'#6c5638');
-      if(c.destroyedBy==='elephant')ellipse(0,5,8,5,'#6c5638');
+      if(c.destroyedBy==='elephant'||c.destroyedBy==='elephantKing')ellipse(0,5,8,5,'#6c5638');
     }else{
       ctx.globalAlpha=.45;ellipse(0,11,16,5,'#8b7248');
       ctx.globalAlpha=.75;ctx.strokeStyle='#6f8c4f';ctx.lineWidth=3;
@@ -778,9 +803,9 @@ class WaveManager{
       const count=Math.min(wave.batch||(game.levelIndex===0?(this.index<2?1:2):game.levelIndex>=4?3:2),wave.types.length-this.spawned,stage.maxActive-game.animals.length);
       for(let i=0;i<count;i++){
         const side=game.levelIndex===0&&this.index===0?1:((this.spawned+this.index)%2===0?1:-1);
-        const type=wave.types[this.spawned],y=game.levelIndex===0&&this.index===0?420:type==='boarKing'?430:[350,445,550][(this.spawned+this.index)%3]+rand(-10,10);
+        const type=wave.types[this.spawned],y=game.levelIndex===0&&this.index===0?420:type==='boarKing'||type==='elephantKing'?430:[350,445,550][(this.spawned+this.index)%3]+rand(-10,10);
         const a=new Animal(type,side,y);a.x-=side*i*30;game.animals.push(a);this.spawned++;
-        if(type==='boarKing'){game.fx.text('猪王来了！',640,210,C.gold,30);game.shakeTime=CONFIG.fx.shakeDuration;game.shakeMag=CONFIG.fx.shakeMax}
+        if(type==='boarKing'||type==='elephantKing'){game.fx.text(`${CONFIG.animals[type].bossName||'猪王'}来了！`,640,210,C.gold,30);game.shakeTime=CONFIG.fx.shakeDuration;game.shakeMag=CONFIG.fx.shakeMax}
       }
       this.timer=wave.stagger&&this.spawned%2===1?wave.stagger:wave.interval;
     }
@@ -793,7 +818,7 @@ class Game{
   constructor(){
     this.store=new CampaignStore();this.build=freshBuild();this.levelIndex=0;this.state='MENU';
     this.scene=new Scene();this.fx=new ParticleSystem();this.hand=new Hand();this.waves=new WaveManager();this.pickups=new PickupSystem();
-    this.cropType=0;this.cropUp=freshCropUp();this.routes=freshRoutes();this.echoes=[];
+    this.cropType=0;this.cropUp=freshCropUp();this.evolution=null;this.mod=null;this.wallShield=0;this.routes=freshRoutes();this.echoes=[];
     this.animals=[];this.score=0;this.hp=this.maxHP;this.combo=0;this.comboTime=0;this.elapsed=0;this.visualTime=0;
     this.shakeTime=0;this.shakeMag=0;this.damageAmount=0;this.damageClock=0;this.tutorial=0;this.buffs={ice:0,chili:0};
     this.seedCollected=false;this.seedSpawned=false;this.result=null;this.growthNotice=0;
@@ -803,13 +828,14 @@ class Game{
   get maxHP(){return CONFIG.farm.maxHP+this.build.soil*CONFIG.upgrades.soil.amount+(this.cropType===0?15+(this.cropUp.cabbageHeart||0)*10:0)-(this.cropType===2?10:0)}
   get chargeDuration(){
     let t=CONFIG.hand.chargeTime-this.build.quick*CONFIG.upgrades.quick.amount;
-    if(this.cropType===1)t*=.8*Math.pow(.92,this.cropUp.carrotQuick||0);
+    if(this.cropType===1)t*=.8*Math.pow(.92,this.cropUp.carrotQuick||0);if(this.evolution==='evoFastSprout')t*=.85;
     return Math.max(.45,t)*(this.routes.fist?1.25:1);
   }
-  get chokeDuration(){return 2+(this.cropUp.cabbageChoke||0)*.5}
+  get chokeDuration(){return 2+(this.cropUp.cabbageChoke||0)*.5+(this.evolution==='evoVenom'?1:0)}
   get rootDuration(){return 1.2+(this.cropUp.carrotRoot||0)*.4}
-  get comboWindow(){return CONFIG.comboWindow+(this.cropType===2?.25+(this.cropUp.wheatCombo||0)*.15:0)}
-  get scoreFactor(){return this.cropType===2?1.5*(1+(this.cropUp.wheatGold||0)*.15):1}
+  get comboWindow(){return CONFIG.comboWindow+(this.cropType===2?.25+(this.cropUp.wheatCombo||0)*.15+(this.evolution==='evoWave'?.2:0):0)}
+  get scoreFactor(){return this.cropType===2?1.5*(1+(this.cropUp.wheatGold||0)*.15)*(this.evolution==='evoFortune'?1.25:1):1}
+  get rating(){const r=this.hp/this.maxHP,h=this.scene.crops.filter(c=>c.damage<.4).length;return r>=.7&&h>=14?'S':r>=.4&&h>=9?'A':'B'}
   get boss(){return this.animals.find(a=>a.boss&&!a.remove)||null}
   get threat(){const w=this.level.waves,cur=this.waves;if(!w||!w.length)return 0;const i=Math.min(cur.index,w.length-1);return clamp((i+Math.min(1,cur.spawned/w[i].types.length))/w.length,0,1)}
   get stunDuration(){return CONFIG.physics.stun+this.build.stun*CONFIG.upgrades.stun.amount}
@@ -839,18 +865,18 @@ class Game{
   }
   start(){this.startLevel(this.highest)}
   startNewRun(){
-    this.runStore.clear();this.build=freshBuild();this.levelIndex=0;this.score=0;this.cropType=0;this.cropUp=freshCropUp();this.routes=freshRoutes();this.echoes=[];this.hp=CONFIG.farm.maxHP;this.cropOffers=[0,1,2];this.runFresh=true;
+    this.runStore.clear();this.build=freshBuild();this.levelIndex=0;this.score=0;this.cropType=0;this.cropUp=freshCropUp();this.evolution=null;this.mod=null;this.wallShield=0;this.routes=freshRoutes();this.echoes=[];this.hp=CONFIG.farm.maxHP;this.cropOffers=[0,1,2];this.runFresh=true;
     this.animals.length=0;this.scene.reset();this.scene.replant=.35;this.fx.reset();this.pickups.reset();
     input.cancel();this.state='CROP';audio.unlock();
   }
   resumeRun(){
     const d=this.runStore.load();if(!d.active){this.startNewRun();return}
-    this.build=copyBuild(d.build);this.routes={...d.routes};this.cropUp=copyCropUp(d.cropUp||{});this.levelIndex=d.level;this.score=d.score;this.cropType=d.crop;this.hp=d.hp;this.runFresh=false;
+    this.build=copyBuild(d.build);this.routes={...d.routes};this.evolution=d.evolution||null;this.mod=d.mod||pickMod(d.level);this.cropUp=copyCropUp(d.cropUp||{});this.levelIndex=d.level;this.score=d.score;this.cropType=d.crop;this.hp=d.hp;this.runFresh=false;
     this.startRunLevel(d.level,true);
   }
   startRunLevel(index,resume){
     if(!Number.isInteger(index)||index<0||index>=CONFIG.levels.length)return false;
-    input.cancel();this.levelIndex=index;this.echoes=[];this.runOverTime=0;
+    input.cancel();this.levelIndex=index;if(!resume)this.mod=pickMod(index);this.echoes=[];this.wallShield=0;this.runOverTime=0;
     this.animals.length=0;this.fx.reset();this.scene.reset();this.scene.replant=.35;this.hand.reset();this.pickups.reset();this.waves.reset();
     this.hand.targetX=input.x;this.hand.targetY=input.y;
     this.combo=0;this.comboTime=0;this.elapsed=0;this.shakeTime=0;this.shakeMag=0;this.damageAmount=0;this.damageClock=0;
@@ -859,15 +885,16 @@ class Game{
     this.tutorial=index===0?CONFIG.tutorialTime:0;this.levelIntro=1.9;
     this.state='PLAYING';this.saveRun();audio.unlock();return true;
   }
-  saveRun(){this.runStore.save({version:1,active:true,level:this.levelIndex,hp:this.hp,score:this.score,crop:this.cropType,cropUp:copyCropUp(this.cropUp),routes:{...this.routes},build:copyBuild(this.build)})}
+  saveRun(){this.runStore.save({version:1,active:true,level:this.levelIndex,hp:this.hp,score:this.score,crop:this.cropType,cropUp:copyCropUp(this.cropUp),evolution:this.evolution,mod:this.mod,routes:{...this.routes},build:copyBuild(this.build)})}
   chooseCrop(type){
     if(this.state!=='CROP'||!this.cropOffers.includes(type))return false;
-    this.cropType=type;this.cropUp=freshCropUp();this.hp=this.maxHP;this.runFresh=false;
+    this.cropType=type;this.cropUp=freshCropUp();this.evolution=null;this.hp=this.maxHP;this.runFresh=false;
     return this.startRunLevel(0,false);
   }
   cropSummary(){
     const info=CROP_INFO[this.cropType],ups=(CROP_UPGRADES[this.cropType]||[]).filter(u=>(this.cropUp[u.key]||0)>0);
-    return `${info.name} · ${info.tag}${ups.length?' · '+ups.map(u=>`${u.name} Lv.${this.cropUp[u.key]}`).join(' / '):''}`;
+    const evo=evolutionDef(this.cropType,this.evolution);
+    return `${info.name} · ${info.tag}${evo?' · '+evo.name:''}${ups.length?' · '+ups.map(u=>`${u.name} Lv.${this.cropUp[u.key]}`).join(' / '):''}`;
   }
   rewardInfo(key){
     if(key==='heal')return{name:'水壶补给',desc:'恢复 10 生命',sub:'立刻生效',tag:'补给'};
@@ -880,19 +907,21 @@ class Game{
     return null;
   }
   makeRewards(){
-    const generic=Object.keys(CONFIG.upgrades).filter(k=>this.build[k]<CONFIG.upgrades[k].max);
+    const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
     const cropPool=(CROP_UPGRADES[this.cropType]||[]).filter(u=>(this.cropUp[u.key]||0)<u.max).map(u=>u.key);
-    const growthAvailable=this.build.growth<CONFIG.growth.length-1;
+    const palmPool=Object.keys(CONFIG.upgrades).filter(k=>this.build[k]<CONFIG.upgrades[k].max);
     const routePool=this.levelIndex>=1?Object.keys(ROUTES).filter(k=>!this.routes[k]&&!(k==='gust'&&this.routes.fist)&&!(k==='fist'&&this.routes.gust)):[];
-    const pool=[...generic,...cropPool,...routePool];
-    if(this.hp<this.maxHP)pool.push('heal');
-    for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
-    const offers=pool.slice(0,3);
-    if(this.levelIndex===0&&growthAvailable&&!offers.includes('growth'))offers[0]='growth';
-    if(routePool.length&&!offers.some(k=>routePool.includes(k)))offers[0]=routePool[Math.floor(Math.random()*routePool.length)];
-    if(this.levelIndex===2&&routePool.length){const rest=offers.filter(k=>!routePool.includes(k));const shuffled=pool.filter(k=>routePool.includes(k)).slice(0,3);offers.splice(0,offers.length,...shuffled,...rest.slice(0,3-shuffled.length))}
-    for(const k of ['heal','score'])if(offers.length<3&&!offers.includes(k))offers.push(k);
-    return offers;
+    const offers=[];
+    if(cropPool.length)offers.push(pick(cropPool));
+    if(this.levelIndex===0&&palmPool.includes('growth'))offers.push('growth');
+    else if(palmPool.length)offers.push(pick(palmPool));
+    if(routePool.length)offers.push(pick(routePool));
+    else offers.push(this.hp<this.maxHP?'heal':'score');
+    for(const k of [...palmPool,...cropPool,...routePool,'heal','score']){
+      if(offers.length>=3)break;
+      if(!offers.includes(k))offers.push(k);
+    }
+    return offers.slice(0,3);
   }
   chooseReward(key){
     if(this.state!=='REWARD'||!this.rewards.includes(key))return false;
@@ -912,13 +941,21 @@ class Game{
     if(this.state!=='PLAYING')return;
     this.combo=0;this.comboTime=0;
     const healthy=this.scene.crops.filter(c=>c.damage<.4).length;
-    let harvest=healthy*4;if(this.cropType===2)harvest=Math.round(harvest*1.5);
+    let harvest=healthy*4;if(this.cropType===2)harvest=Math.round(harvest*1.5);if(this.mod==='bounty')harvest=Math.round(harvest*1.2);
     this.lastHarvest=harvest;
     if(harvest){this.score+=harvest;this.fx.text(`丰收 +${harvest}`,640,360,C.green,24)}
     if(this.cropType===0)this.hp=Math.min(this.maxHP,this.hp+Math.floor(healthy/10));
     this.pickups.reset();this.buffs.ice=0;this.buffs.chili=0;input.cancel();
     if(this.levelIndex>=CONFIG.levels.length-1){this.state='EXPEDITION_CLEAR';this.runStore.clear();audio.clear();return}
+    if(this.levelIndex===2&&!this.evolution){this.rewards=[];this.state='EVOLUTION';audio.clear();return}
     this.rewards=this.makeRewards();this.state='REWARD';audio.clear();
+  }
+  chooseEvolution(key){
+    if(this.state!=='EVOLUTION'||!evolutionDef(this.cropType,key))return false;
+    this.evolution=key;this.levelIndex++;
+    if(this.levelIndex>=CONFIG.levels.length){this.state='EXPEDITION_CLEAR';this.runStore.clear()}
+    else this.startRunLevel(this.levelIndex,false);
+    audio.clear();return true;
   }
   startLevel(index){
     if(this.store.data.pending){this.openUpgrades();return false}
@@ -990,10 +1027,11 @@ class Game{
   }
   damageFarm(amount,x,y,type='generic'){
     if(this.cropType===0)amount*=.85;else if(this.cropType===2)amount*=1.2;
+    if(this.cropType===0&&this.evolution==='evoWall'){if(this.wallShield<=0){this.wallShield=1.5;this.fx.text('铁壁护田！',clamp(x,120,1160),clamp(y-90,150,600),C.green,20)}if(this.wallShield>0)amount*=.5}
     this.hp=Math.max(0,this.hp-amount);this.damageAmount+=amount;
     const rabbit=type==='rabbit'||type==='rabbitElite';
-    const radius=type==='elephant'?165:type==='boarKing'?125:type==='boarElite'?110:type==='boar'?96:58;
-    const rate=type==='elephant'?1.35:type==='boarKing'?1.25:type==='boarElite'?1.2:type==='boar'?1.05:.8;
+    const radius=type==='elephant'||type==='elephantKing'?165:type==='boarKing'?125:type==='boarElite'?110:type==='boar'?96:58;
+    const rate=type==='elephant'||type==='elephantKing'?1.35:type==='boarKing'?1.25:type==='boarElite'?1.2:type==='boar'?1.05:.8;
     if(rabbit)return;
     for(const c of this.scene.crops){
       if(c.destroyed||Math.hypot(c.x-x,c.y-y)>radius)continue;
@@ -1010,10 +1048,15 @@ class Game{
     if(!c||c.destroyed)return;
     c.damage=1;c.destroyed=true;c.destroyedBy=type;c.hit=.22;
     this.fx.burst(c.x,c.y-30,type==='elephant'?14:7);
-    if(type==='elephant'||type==='boarKing'){this.shakeTime=CONFIG.fx.shakeDuration;this.shakeMag=Math.min(CONFIG.fx.shakeMax,5)}
+    if(type==='elephant'||type==='elephantKing'||type==='boarKing'){this.shakeTime=CONFIG.fx.shakeDuration;this.shakeMag=Math.min(CONFIG.fx.shakeMax,5)}
   }
   gnawCrop(a){const c=this.nearestCrop(a.x,a.y,95);if(c)this.destroyCrop(c,a.type)}
-  bossStomp(a){this.damageFarm(4,a.x,a.y,'boarKing');this.fx.text('猪王跺脚 −4 生命',clamp(a.x,120,1160),a.y-a.z-120,'#b9533c',20);this.shakeTime=CONFIG.fx.shakeDuration;this.shakeMag=CONFIG.fx.shakeMax;audio.tone(90,45,.3,'triangle',1)}
+  rootNearby(source){
+    let n=0;
+    for(const a of this.animals){if(a===source||a.remove||a.hp<=0||a.boss||a.state==='RETURNING'||a.state==='STUNNED')continue;if(Math.hypot(a.x-source.x,a.y-source.y)<125&&n<1){a.rootTime=Math.max(a.rootTime,.6);n++}}
+    if(n)this.fx.text('根网！',clamp(source.x,120,1160),source.y-100,C.green,18);
+  }
+  bossStomp(a){this.damageFarm(4,a.x,a.y,a.type);this.fx.text(`${a.cfg.bossName||'猪王'}跺脚 −4 生命`,clamp(a.x,120,1160),a.y-a.z-120,'#b9533c',20);this.shakeTime=CONFIG.fx.shakeDuration;this.shakeMag=CONFIG.fx.shakeMax;audio.tone(90,45,.3,'triangle',1)}
   stealEscaped(a){
     if(a.stealTarget){this.destroyCrop(a.stealTarget,'monkey');a.stealTarget=null}
     this.hp=Math.max(0,this.hp-5);this.fx.text('作物被偷走 −5 生命',clamp(a.x,100,1180),clamp(a.y-60,120,620),'#b9533c',20);this.shakeTime=CONFIG.fx.shakeDuration;this.shakeMag=4
@@ -1021,7 +1064,7 @@ class Game{
   update(dt){
     if(this.state==='PAUSED')return;this.visualTime+=dt;
     if(!['PLAYING','WAVE_CLEAR'].includes(this.state)){if(this.state==='RUN_OVER')this.runOverTime+=dt;this.hand.update(dt,false);this.fx.update(dt);return}
-    this.shakeTime=Math.max(0,this.shakeTime-dt);this.growthNotice=Math.max(0,this.growthNotice-dt);this.fx.update(dt);
+    this.shakeTime=Math.max(0,this.shakeTime-dt);this.growthNotice=Math.max(0,this.growthNotice-dt);this.wallShield=Math.max(0,this.wallShield-dt);this.fx.update(dt);
     this.buffs.ice=Math.max(0,this.buffs.ice-dt);this.buffs.chili=Math.max(0,this.buffs.chili-dt);
     if(this.state==='WAVE_CLEAR'){
       this.hand.update(dt,false);this.pickups.update(dt);this.waves.clearTime-=dt;
@@ -1133,6 +1176,7 @@ const UI={
       else if(b.id.startsWith('upgrade:'))game.chooseUpgrade(b.id.split(':')[1]);
       else if(b.id.startsWith('crop:'))game.chooseCrop(Number(b.id.split(':')[1]));
       else if(b.id.startsWith('reward:'))game.chooseReward(b.id.split(':')[1]);
+      else if(b.id.startsWith('evo:'))game.chooseEvolution(b.id.split(':')[1]);
       this.buttons.length=0;return true;
     }return false;
   },
@@ -1154,7 +1198,7 @@ const UI={
     woodPanel(866,18,230,80,8);
     label('得分',884,40,12,'#6d482c');displayLabel(String(game.score).padStart(5,'0'),1078,66,26,'#392316','right',700);
     this.stampButton('sound',audio.enabled?'♪':'×',1148,36,44);this.stampButton('pause','Ⅱ',1200,36,44);
-    const boss=game.boss;if(boss){paperPanel(470,108,340,44,6);displayLabel('猪王',488,130,17,C.green,'left',700);rounded(530,126,220,9,4,'#d8c39d');if(boss.hp>0)rounded(530,126,220*boss.hp/boss.maxHP,9,4,'#b73525');label(`${Math.ceil(boss.hp)} / ${boss.maxHP}`,790,130,12,C.green,'right',800)}
+    const boss=game.boss;if(boss){paperPanel(470,108,340,44,6);displayLabel(boss.cfg.bossName||'猪王',488,130,17,C.green,'left',700);rounded(530,126,220,9,4,'#d8c39d');if(boss.hp>0)rounded(530,126,220*boss.hp/boss.maxHP,9,4,'#b73525');label(`${Math.ceil(boss.hp)} / ${boss.maxHP}`,790,130,12,C.green,'right',800)}
     if(game.combo>1){paperPanel(1042,113,209,40,5);label(`连击 x${game.combo} · ${Math.min(game.combo,CONFIG.maxMultiplier)}倍得分`,1146,133,13,'#392316','center',800)}
     let bx=37;for(const k of ['ice','chili'])if(game.buffs[k]>0){paperPanel(bx,112,194,44,5);itemIcon(k,bx+25,134,.65);label(`${k==='ice'?'减速':'强化'} ${game.buffs[k].toFixed(1)}秒`,bx+54,135,13,'#392316');bx+=206}
     rounded(500,675,280,30,4,'rgba(19,39,28,.78)','rgba(244,232,204,.24)',1);label('按住蓄力 · 松手弹开',640,690,12,C.cream,'center',700);
@@ -1212,6 +1256,25 @@ const UI={
     }
     label('1 / 2 / 3 选择',640,596,13,C.cream,'center');this.saveNote(630);
   },
+  evolution(){
+    this.veil();paperPanel(180,100,920,520,12);
+    label('第 3 关守住',640,150,12,'#8a603c','center',800);
+    displayLabel('作物进化',640,192,34,C.green,'center',700);
+    label('二选一 · 整局生效',640,228,13,'#745238','center');
+    const opts=CROP_EVOLUTIONS[game.cropType]||[];
+    for(let i=0;i<opts.length;i++){
+      const o=opts[i],x=240+i*410,y=260,w=380,h=300;
+      const hover=input.x>=x&&input.x<=x+w&&input.y>=y&&input.y<=y+h;
+      paperPanel(x,y,w,h,8,'#f8edcf');if(hover)rounded(x-2,y-2,w+4,h+4,10,null,'#b73525',2);
+      this.buttons.push({id:`evo:${o.key}`,x,y,w,h});
+      label('作物进化',x+190,y+34,12,'#8a603c','center',800);
+      displayLabel(o.name,x+190,y+110,30,C.green,'center',700);
+      label(o.desc,x+190,y+178,16,'#3a2416','center',700);
+      rounded(x+40,y+252,300,38,6,C.green);label('选择',x+190,y+272,15,C.cream,'center',750);
+      label(`${i+1}`,x+18,y+28,12,'#8a603c','left',800);
+    }
+    label('1 / 2 选择',640,600,13,'#745238','center');this.saveNote(650);
+  },
   runOver(){
     this.buttons.length=0;const t=clamp(game.runOverTime/.55,0,1);
     ctx.save();ctx.globalAlpha=t;this.veil();paperPanel(340,146,600,456,12);
@@ -1228,10 +1291,11 @@ const UI={
     seal(352,160,48,'守');
     displayLabel('六关守住',640,210,38,C.green,'center',700);
     label(`最终得分 ${game.score}`,640,270,24,'#392316','center',850);
-    label(`最终田地 ${Math.ceil(game.hp)} / ${game.maxHP}`,640,310,13,'#745238','center');
-    label(`本局基底 ${game.cropSummary()}`,640,346,13,C.green,'center',700);
-    label('后续加入更多关卡与作物',640,380,12,'#745238','center');
-    this.button('newRun','再来一次',431,417,419,62,true);this.button('menu','返回首页',523,500,234,51);
+    label(`最终田地 ${Math.ceil(game.hp)} / ${game.maxHP}`,640,306,13,'#745238','center');
+    label(`守田评级 ${game.rating}`,640,342,22,C.green,'center',700);
+    label(`本局基底 ${game.cropSummary()}`,640,378,13,C.green,'center',700);
+    label('后续加入更多关卡与作物',640,408,12,'#745238','center');
+    this.button('newRun','再来一次',431,436,419,58,true);this.button('menu','返回首页',523,510,234,46);
   },
   map(){
     this.veil();this.panel(135,83,1010,554);label('关卡地图',640,129,35,C.green,'center',850);
@@ -1283,7 +1347,7 @@ const UI={
   },
   draw(){
     this.buttons.length=0;
-    if(game.state==='MENU'){this.menu();return}if(game.state==='CROP'){this.crop();return}if(game.state==='REWARD'){this.reward();return}
+    if(game.state==='MENU'){this.menu();return}if(game.state==='CROP'){this.crop();return}if(game.state==='REWARD'){this.reward();return}if(game.state==='EVOLUTION'){this.evolution();return}
     if(game.state==='EXPEDITION_CLEAR'){this.expeditionClear();return}if(game.state==='RUN_OVER'){this.runOver();return}
     if(game.state==='MAP'){this.map();return}if(game.state==='UPGRADE'){this.upgrade();return}
     this.hud();
@@ -1291,7 +1355,7 @@ const UI={
       if(game.levelIntro>0){ctx.save();ctx.globalAlpha=Math.min(1,game.levelIntro*3);paperPanel(350,150,580,112,8);
         label(`第 ${game.levelIndex+1} 关`,640,176,12,'#8a603c','center',800);
         displayLabel(game.level.name,640,204,28,C.green,'center',700);
-        label(game.level.hint,640,234,13,'#3a2416','center',700);ctx.restore()}
+        label(game.level.hint,640,234,13,'#3a2416','center',700);const lvMod=LEVEL_MODS.find(x=>x.key===game.mod);if(lvMod)label(`${lvMod.name} · ${lvMod.desc}`,640,254,11,'#745238','center');ctx.restore()}
       else if(game.tutorial>0&&game.waves.index===0){paperPanel(365,167,550,70,7);label('靠近兔子 · 按住蓄力 · 松手弹开',640,190,14,C.green,'center',750);label('不足 30% 松手取消 · 蓄满伤害最高',640,216,12,'#745238','center')}
       if(game.growthNotice>0){paperPanel(372,594,536,50,7);label(`范围提升 · 最多 ${game.growth.limit} 个目标`,640,619,14,C.green,'center',800)}
     }else if(game.state==='PAUSED'){
@@ -1363,6 +1427,7 @@ const input={
       if(e.code==='KeyP'||e.code==='Escape'){e.preventDefault();game.pause()}
       else if(game.state==='CROP'&&['Digit1','Digit2','Digit3'].includes(e.code)){e.preventDefault();const t=game.cropOffers[Number(e.code.slice(-1))-1];if(t!=null)game.chooseCrop(t)}
       else if(game.state==='REWARD'&&['Digit1','Digit2','Digit3'].includes(e.code)){e.preventDefault();const k=game.rewards[Number(e.code.slice(-1))-1];if(k)game.chooseReward(k)}
+      else if(game.state==='EVOLUTION'&&['Digit1','Digit2'].includes(e.code)){e.preventDefault();const o=CROP_EVOLUTIONS[game.cropType]?.[Number(e.code.slice(-1))-1];if(o)game.chooseEvolution(o.key)}
       else if(game.state==='UPGRADE'&&['Digit1','Digit2','Digit3'].includes(e.code)){e.preventDefault();const key=game.store.data.pending?.offers[Number(e.code.slice(-1))-1];if(key)game.chooseUpgrade(key)}
       else if(e.code==='Enter'){
         if(game.state==='MENU'){e.preventDefault();if(game.runStore.data.active)game.resumeRun();else game.startNewRun()}
